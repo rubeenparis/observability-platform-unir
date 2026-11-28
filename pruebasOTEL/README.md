@@ -2,7 +2,7 @@
 
 Demo mínima para entender **trazas**, **métricas** y **logs** con OpenTelemetry. Grafana no forma parte de esta fase.
 
-## Arquitectura
+## 1. Arquitectura
 
 ```
 Cliente HTTP
@@ -15,17 +15,23 @@ Cliente HTTP
 
 La aplicación no habla con Jaeger ni Prometheus: exporta todo por **OTLP** al collector.
 
-## Requisitos
+## 2. Requisitos
 
 - Docker y Docker Compose
 
-## Arranque
+## 3. Arranque
 
 ```bash
-docker compose up --build
+docker compose up --build -d
 ```
 
-UIs:
+O mediante el Makefile
+
+```bash
+make up
+```
+
+### 3.1. UIs:
 
 | Servicio | URL |
 |---|---|
@@ -35,7 +41,9 @@ UIs:
 | Prometheus | http://localhost:9090 |
 | Métricas scrape (collector) | http://localhost:8889/metrics |
 
-## Generar tráfico
+## 4. Generar tráfico
+
+### 4.1. Manualmente
 
 En PowerShell:
 
@@ -64,9 +72,14 @@ Qué genera cada endpoint:
 - `GET /users/{id}` — span HTTP + span hijo `db.query` simulado (`user_id <= 0` responde 400).
 - `GET /error` — excepción 500, span en error y log de stacktrace.
 
-## Qué mirar
+### 4.2. A través del *generate_metrics.py*
 
-### Trazas (Jaeger)
+Al arrancar docker compose, también arranca un contenedor que lo único que hace es realizar llamadas a los distintos endpoints de la aplicación para generar tráfico y métricas.
+
+
+## 5. Qué mirar
+
+### 5.1. Trazas (Jaeger)
 
 1. Abre http://localhost:16686
 2. Service: `fastapi-demo`
@@ -76,7 +89,7 @@ En `/work` y `/users/{id}` debe verse un span padre HTTP y un span hijo. En `/er
 
 Copia un `trace_id` de un log (abajo) y pégalo en Jaeger para correlacionar.
 
-### Métricas (Prometheus)
+### 5.2. Métricas (Prometheus)
 
 1. Abre http://localhost:9090
 2. Prueba consultas como:
@@ -91,7 +104,7 @@ El exporter de Prometheus del collector convierte los puntos (`.`) en `_`. Si un
 
 Espera unos segundos tras el tráfico: la app exporta métricas cada 5s.
 
-### Logs
+### 5.3. Logs
 
 Stdout de la app (JSON con `trace_id` / `span_id`):
 
@@ -107,7 +120,7 @@ docker compose logs -f otel-collector
 
 El `trace_id` del JSON de la app debe coincidir con la traza en Jaeger.
 
-## Parar
+## 6. Parar
 
 ```bash
 docker compose down

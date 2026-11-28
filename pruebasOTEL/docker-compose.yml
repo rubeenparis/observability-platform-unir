@@ -1,4 +1,37 @@
 services:
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.66.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.118.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "4317:4317"   # Recibe peticiones grpc
+      - "4318:4318"   # Recibe peticiones http
+      - "8889:8889"   # Exporta a Prometheus
+    depends_on:
+      jaeger:
+        condition: service_started
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      otel-collector:
+        condition: service_started
+
   app:
     build: .
     ports:
@@ -12,34 +45,17 @@ services:
       otel-collector:
         condition: service_started
 
-  otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.118.0
-    command: ["--config=/etc/otelcol/config.yaml"]
+  trace-generator:
+    image: python:3.12-slim
     volumes:
-      - ./otel-collector-config.yaml:/etc/otelcol/config.yaml:ro
-    ports:
-      - "4317:4317"
-      - "4318:4318"
-      - "8889:8889"
-    depends_on:
-      jaeger:
-        condition: service_started
-
-  jaeger:
-    image: jaegertracing/all-in-one:1.66.0
-    environment:
-      COLLECTOR_OTLP_ENABLED: "true"
-    ports:
-      - "16686:16686"
-
-  prometheus:
-    image: prom/prometheus:v3.1.0
+      - ./generate_metrics.py:/opt/generate_metrics.py:ro
     command:
-      - --config.file=/etc/prometheus/prometheus.yml
-    volumes:
-      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
-    ports:
-      - "9090:9090"
+      - python
+      - /opt/generate_metrics.py
+      - --base-url
+      - http://app:8000
+      - --interval
+      - "${TRACE_INTERVAL_SECONDS:-10}"
     depends_on:
-      otel-collector:
+      app:
         condition: service_started
