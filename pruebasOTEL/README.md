@@ -104,7 +104,16 @@ El exporter de Prometheus del collector convierte los puntos (`.`) en `_`. Si un
 
 Espera unos segundos tras el tráfico: la app exporta métricas cada 5s.
 
-### 5.3. Logs
+### 5.3. Grafana
+
+1. Abre http://localhost:3000
+2. Loggearse la primera vez con admin/admin
+3. Establecer una contraseña
+4. Añadir dos DataSources:
+    1. De tipo Prometheus con URL de conexión http://prometheus:9090
+    2. De tipo Jaeger con URL de conexión http://jaeger:16686
+
+### 5.4. Logs
 
 Stdout de la app (JSON con `trace_id` / `span_id`):
 
