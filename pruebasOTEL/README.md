@@ -1,6 +1,6 @@
-# Plataforma de observabilidad (OTEL + FastAPI + Jaeger + Prometheus)
+# Plataforma de observabilidad (OTEL + FastAPI + Jaeger + Prometheus + Loki + Grafana)
 
-Demo mínima para entender **trazas**, **métricas** y **logs** con OpenTelemetry. Grafana no forma parte de esta fase.
+Demo mínima para entender **trazas**, **métricas** y **logs** con OpenTelemetry, y consultarlos desde Grafana.
 
 ## 1. Arquitectura
 
@@ -10,10 +10,12 @@ Cliente HTTP
         -> OTEL Collector (OTLP)
             -> Jaeger (trazas)
             -> Prometheus (métricas, scrape del exporter)
-            -> stdout del collector (logs OTLP)
+            -> Loki (logs, OTLP/HTTP)
+
+Grafana -> consulta Jaeger, Prometheus y Loki
 ```
 
-La aplicación no habla con Jaeger ni Prometheus: exporta todo por **OTLP** al collector.
+La aplicación no habla con Jaeger, Prometheus ni Loki: exporta todo por **OTLP** al collector. Además, escribe sus logs en la consola en formato JSON.
 
 ## 2. Requisitos
 
@@ -40,6 +42,9 @@ make up
 | Jaeger | http://localhost:16686 |
 | Prometheus | http://localhost:9090 |
 | Métricas scrape (collector) | http://localhost:8889/metrics |
+| Grafana | http://localhost:3000 |
+
+Loki no tiene interfaz web propia: sus logs se consultan desde Grafana. Su API está en http://localhost:3100 (por ejemplo, http://localhost:3100/ready indica si está listo).
 
 ## 4. Generar tráfico
 
@@ -109,28 +114,54 @@ Espera unos segundos tras el tráfico: la app exporta métricas cada 5s.
 1. Abre http://localhost:3000
 2. Loggearse la primera vez con admin/admin
 3. Establecer una contraseña
-4. Añadir dos DataSources:
-    1. De tipo Prometheus con URL de conexión http://prometheus:9090
-    2. De tipo Jaeger con URL de conexión http://jaeger:16686
 
-### 5.4. Logs
+Las fuentes de datos de Prometheus, Jaeger y Loki se configuran automáticamente al arrancar, a partir de `grafana/provisioning/datasources/datasources.yaml`. Para cambiarlas, edita ese fichero y ejecuta `docker compose restart grafana`.
 
-Stdout de la app (JSON con `trace_id` / `span_id`):
+### 5.4. Logs (Loki)
+
+1. En Grafana, abre **Explore** y selecciona la fuente de datos **Loki**
+2. Cambia el editor a modo **Code** y prueba consultas como:
+
+```logql
+# Todos los logs de la app
+{service_name="fastapi-demo"}
+
+# Solo errores
+{service_name="fastapi-demo"} | severity_text="ERROR"
+
+# Solo avisos: el WARNING de Python se guarda como WARN
+{service_name="fastapi-demo"} | severity_text="WARN"
+
+# Logs de una traza concreta
+{service_name="fastapi-demo"} | trace_id="<trace_id>"
+
+# Número de logs por nivel en cada minuto
+sum by (severity_text) (count_over_time({service_name="fastapi-demo"}[1m]))
+```
+
+`service_name` es la única etiqueta indexada, por eso va entre llaves. Los demás atributos (`severity_text`, `trace_id`, `span_id`, `exception_stacktrace`...) son metadatos estructurados y se filtran después de `|`.
+
+Para ir de un log a su traza, despliega el log y pulsa **Ver traza en Jaeger**.
+
+Se envían a Loki los logs de la app de nivel `INFO` o superior, pero no los de Uvicorn (por ejemplo, los accesos HTTP). Se conservan 7 días, según `retention_period` en `loki-config.yaml`.
+
+También se pueden ver en la consola de la app (JSON con `trace_id` / `span_id`):
 
 ```bash
 docker compose logs -f app
 ```
 
-Logs OTLP que recibe el collector:
+Para ver los logs que recibe el collector, añade `debug` a los exporters del pipeline `logs` en `otel-collector-config.yaml`, reinícialo y consulta su consola:
 
 ```bash
+docker compose restart otel-collector
 docker compose logs -f otel-collector
 ```
-
-El `trace_id` del JSON de la app debe coincidir con la traza en Jaeger.
 
 ## 6. Parar
 
 ```bash
 docker compose down
 ```
+
+Este comando conserva los logs de Loki y los datos de Grafana en sus volúmenes. Para borrarlos también, usa `docker compose down -v`.

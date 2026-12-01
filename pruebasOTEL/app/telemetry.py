@@ -21,8 +21,12 @@ from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 # Instrumentación del módulo logging de Python.
 from opentelemetry.instrumentation.logging import LoggingInstrumentor
 
-# Componentes para gestionar y capturar logs.
-from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+# Handler que convierte los logs de Python en registros OpenTelemetry.
+# Sustituye al LoggingHandler del SDK, obsoleto desde la versión 1.40.0.
+from opentelemetry.instrumentation.logging.handler import LoggingHandler
+
+# Componentes para gestionar y procesar logs.
+from opentelemetry.sdk._logs import LoggerProvider
 from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 
 # Componentes para gestionar y exportar métricas.
@@ -210,8 +214,13 @@ def setup_telemetry() -> None:
     # en los LogRecord, como otelTraceID y otelSpanID.
     #
     # set_logging_format=False indica que OpenTelemetry no debe sustituir el formato de logging existente.
+    #
+    # enable_log_auto_instrumentation=False evita que se añada automáticamente
+    # otro LoggingHandler. El nuestro se añade en el paso 8; con ambos activos,
+    # cada log se enviaría dos veces.
     LoggingInstrumentor().instrument(
-        set_logging_format=False
+        set_logging_format=False,
+        enable_log_auto_instrumentation=False
     )
 
     # --------------------------------------------------------
@@ -283,6 +292,8 @@ def setup_telemetry() -> None:
     #                            +--> BatchLogRecordProcessor
     #                                      |
     #                                      +--> OTLP Collector
+    #                                               |
+    #                                               +--> Loki
 
 
 # ============================================================

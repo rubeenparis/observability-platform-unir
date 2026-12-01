@@ -1,0 +1,33 @@
+# Fuentes de datos que Grafana configura automáticamente al arrancar.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+
+  - name: Jaeger
+    uid: jaeger
+    type: jaeger
+    access: proxy
+    url: http://jaeger:16686
+
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    jsonData:
+      # Crea un enlace desde el trace_id de cada log a su traza en Jaeger.
+      derivedFields:
+        - name: Traza
+          # trace_id es un metadato del log, no forma parte de su mensaje.
+          matcherType: label
+          matcherRegex: trace_id
+          datasourceUid: jaeger
+          # $$ evita que Grafana lo interprete como variable de entorno.
+          url: "$${__value.raw}"
+          urlDisplayLabel: Ver traza en Jaeger

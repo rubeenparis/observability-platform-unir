@@ -19,6 +19,17 @@ services:
     depends_on:
       jaeger:
         condition: service_started
+      loki:
+        condition: service_started
+
+  loki:
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/config.yaml"]
+    volumes:
+      - ./loki-config.yaml:/etc/loki/config.yaml:ro
+      - loki-data:/loki   # Conserva los logs al recrear el contenedor
+    ports:
+      - "3100:3100"   # API de Loki (ingesta y consultas)
 
   prometheus:
     image: prom/prometheus:v3.1.0
@@ -36,12 +47,15 @@ services:
     image: grafana/grafana-oss:13.0.2
     volumes:
       - grafana-storage:/var/lib/grafana
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
     ports:
       - "3000:3000"
     depends_on:
       jaeger:
         condition: service_started
       prometheus:
+        condition: service_started
+      loki:
         condition: service_started
 
   app:
@@ -74,3 +88,4 @@ services:
 
 volumes:
   grafana-storage:
+  loki-data:
